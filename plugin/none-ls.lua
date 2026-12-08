@@ -29,10 +29,15 @@ nls.setup({
             },
         }),
         nls.builtins.formatting.prettierd.with({
-            disabled_filetypes = { "markdown", "yaml", "html" },
+            disabled_filetypes = { "markdown", "yaml", "html", "json" },
         }),
-        -- nls.builtins.formatting.sql_formatter.with({
+        -- json specific config fallback
+        nls.builtins.formatting.prettierd.with({
+            filetypes = { "json" },
+            args = { "--tab-width=4", "--config-precedence=prefer-file", "$FILENAME" },
+        }),
         --     command = { "sleek" },
+        -- nls.builtins.formatting.sql_formatter.with({
         -- }),
     },
 })

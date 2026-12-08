@@ -1,5 +1,3 @@
-require("vim._core.ui2").enable({ enable = true }) -- `:h ui2` for more options
-
 local progress_win = nil
 local progress_buf = nil
 

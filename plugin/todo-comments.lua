@@ -1,17 +1,10 @@
-vim.pack.add({
-    "gh:folke/todo-comments.nvim",
-})
+vim.pack.add({ "gh:folke/todo-comments.nvim" })
 
-local td = require("todo-comments")
+local todo = require("todo-comments")
+todo.setup()
 
-td.setup()
-
-vim.keymap.set("n", "tn", function()
-    require("todo-comments").jump_next()
-end, { desc = "next marked comment" })
-
-vim.keymap.set("n", "tN", function()
-    require("todo-comments").jump_prev()
-end, { desc = "prev marked comment" })
-
-vim.keymap.set("n", "<leader>ft", ":lua Snacks.picker.todo_comments()<CR>", { desc = "search todo comments" })
+vim.keymap.set("n", "tn", todo.jump_next, { desc = "Next todo comment" })
+vim.keymap.set("n", "tN", todo.jump_prev, { desc = "Prev todo comment" })
+vim.keymap.set("n", "<leader>ft", function()
+    Snacks.picker.todo_comments()
+end, { desc = "Search todo comments" })

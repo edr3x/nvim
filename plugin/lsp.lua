@@ -21,7 +21,7 @@ require("illuminate").configure({
     },
 })
 
----[[ LSP configuration
+-- Install tools via mason, then enable every installed LSP
 local registry = require("mason-registry")
 
 local ensure_installed = {
@@ -35,6 +35,7 @@ local ensure_installed = {
     "lua-language-server",
     "typescript-language-server",
     "dockerfile-language-server",
+    "tailwindcss-language-server",
 }
 
 registry.refresh(function()
@@ -45,21 +46,42 @@ registry.refresh(function()
         end
     end
 
-    -- Collect LSPs
-    local lspNames = {}
+    local servers = vim.iter(registry.get_installed_packages())
+        :map(function(pkg)
+            return vim.tbl_get(pkg.spec, "neovim", "lspconfig")
+        end)
+        :totable()
 
-    for _, pkg in ipairs(registry.get_installed_packages()) do
-        local spec = pkg.spec
-        if spec.neovim and spec.neovim.lspconfig then
-            table.insert(lspNames, spec.neovim.lspconfig)
-        end
-    end
-
-    vim.lsp.enable(lspNames)
+    vim.lsp.enable(servers)
 end)
----]]
 
 local icons = require("utils.icons")
+
+---@param client vim.lsp.Client
+---@param kind string
+local apply_code_action = function(buf, client, kind)
+    local res = client:request_sync("textDocument/codeAction", {
+        textDocument = vim.lsp.util.make_text_document_params(buf),
+        range = {
+            start = { line = 0, character = 0 },
+            ["end"] = { line = vim.api.nvim_buf_line_count(buf), character = 0 },
+        },
+        context = { only = { kind }, diagnostics = {} },
+    }, 1000, buf)
+
+    for _, action in ipairs(res and res.result or {}) do
+        if not action.edit and not action.command and client:supports_method("codeAction/resolve") then
+            local resolved = client:request_sync("codeAction/resolve", action, 1000, buf)
+            action = resolved and resolved.result or action
+        end
+        if action.edit then
+            vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
+        end
+        if action.command then
+            client:exec_cmd(action.command, { bufnr = buf })
+        end
+    end
+end
 
 vim.diagnostic.config({
     virtual_text = true,
@@ -84,105 +106,72 @@ vim.diagnostic.config({
     },
 })
 
+-- Servers whose formatting is handled by none-ls (stylua / prettierd) instead
+local no_format = { ts_ls = true, lua_ls = true }
+
 vim.api.nvim_create_autocmd("LspAttach", {
     desc = "LSP actions",
     callback = function(args)
+        local buf = args.buf
         local client = assert(vim.lsp.get_client_by_id(args.data.client_id))
-        if not client then
-            return
+
+        if no_format[client.name] then
+            client.server_capabilities.documentFormattingProvider = false
         end
 
-        ---[[ Format and autoimport on Save
+        -- On save: fix all, organize imports, then format
         vim.api.nvim_create_autocmd("BufWritePre", {
-            buffer = args.buf,
+            group = vim.api.nvim_create_augroup(("lsp_on_save_%d_%s"):format(buf, client.name), { clear = true }),
+            buffer = buf,
             callback = function()
-                if client:supports_method("textDocument/formatting") then
-                    vim.lsp.buf.format({ bufnr = args.buf, id = client.id })
+                if client:is_stopped() then
+                    return true -- delete this autocmd
                 end
 
                 if client:supports_method("textDocument/codeAction") then
-                    local function apply_code_action(action_type)
-                        local params = {
-                            textDocument = vim.lsp.util.make_text_document_params(args.buf),
-                            range = {
-                                start = { line = 0, character = 0 },
-                                ["end"] = { line = vim.api.nvim_buf_line_count(args.buf), character = 0 },
-                            },
-                        }
+                    apply_code_action(buf, client, "source.fixAll")
+                    apply_code_action(buf, client, "source.organizeImports")
+                end
 
-                        ---@diagnostic disable-next-line: inject-field
-                        params.context = { only = action_type, diagnostics = {} }
-                        local result = vim.lsp.buf_request_sync(args.buf, "textDocument/codeAction", params, 1000)
-                        for _, res in pairs(result or {}) do
-                            for _, action in pairs(res.result or {}) do
-                                if action.edit then
-                                    vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
-                                elseif action.command then
-                                    client:exec_cmd(action.command, { bufnr = args.buf })
-                                end
-                            end
-                        end
-                    end
-
-                    apply_code_action({ "source.fixAll" })
-                    apply_code_action({ "source.organizeImports" })
+                if client:supports_method("textDocument/formatting") then
+                    vim.lsp.buf.format({ bufnr = buf, id = client.id })
                 end
             end,
         })
-        ---]]
 
         if client:supports_method("textDocument/codeLens") then
-            vim.lsp.codelens.enable()
+            vim.lsp.codelens.enable(true, { bufnr = buf })
         end
 
-        ---[[ Disable default formatting
-        if client.name == "ts_ls" then
-            client.server_capabilities.documentFormattingProvider = false
+        -- Keymaps (K = hover is a builtin default, see `:h lsp-defaults`)
+        local map = function(mode, keys, func, desc)
+            vim.keymap.set(mode, keys, func, { buffer = buf, desc = "LSP: " .. desc })
         end
 
-        if client.name == "lua_ls" then
-            client.server_capabilities.documentFormattingProvider = false
-        end
-        ---]]
-
-        ---[[ Lsp Keymaps
-        local nmap = function(keys, func, desc)
-            if desc then
-                desc = "LSP: " .. desc
-            end
-            vim.keymap.set("n", keys, func, { buffer = args.buf, noremap = true, silent = true, desc = desc })
-        end
-
-        nmap("K", vim.lsp.buf.hover, "Open hover")
-        nmap("<leader>r", vim.lsp.buf.rename, "Rename")
-        nmap("<leader>dr", vim.lsp.buf.references, "References")
-        nmap("<leader>ca", vim.lsp.buf.code_action, "Code action")
-        nmap("<leader>df", vim.lsp.buf.definition, "Goto definition")
-        nmap("<leader>di", vim.lsp.buf.implementation, "Goto implimentation")
-        nmap("<leader>ds", "<cmd>vs | lua vim.lsp.buf.definition()<cr>", "Goto definition (v-split)")
-        nmap("<leader>dh", "<cmd>sp | lua vim.lsp.buf.definition()<cr>", "Goto definition (h-split)")
-        nmap("<leader>cl", vim.lsp.codelens.run, "Open Codelens")
-
-        -- Diagnostic
-        nmap("dn", function()
-            vim.diagnostic.jump({ count = 1, float = true })
-        end, "Goto next diagnostic")
-        nmap("dN", function()
-            vim.diagnostic.jump({ count = -1, float = true })
-        end, "Goto prev diagnostic")
-        nmap("<leader>q", vim.diagnostic.setloclist, "Open diagnostics list")
-        nmap("<leader>e", vim.diagnostic.open_float, "Open diagnostic float")
-
-        vim.keymap.set("i", "<M-t>", vim.lsp.buf.signature_help, { buffer = args.buf })
-
-        -- inlay hints
-        nmap("<leader>lh", function()
+        map("n", "<leader>r", vim.lsp.buf.rename, "Rename")
+        map("n", "<leader>dr", vim.lsp.buf.references, "References")
+        map("n", "<leader>ca", vim.lsp.buf.code_action, "Code action")
+        map("n", "<leader>df", vim.lsp.buf.definition, "Goto definition")
+        map("n", "<leader>di", vim.lsp.buf.implementation, "Goto implementation")
+        map("n", "<leader>ds", "<cmd>vs | lua vim.lsp.buf.definition()<cr>", "Goto definition (v-split)")
+        map("n", "<leader>dh", "<cmd>sp | lua vim.lsp.buf.definition()<cr>", "Goto definition (h-split)")
+        map("n", "<leader>cl", vim.lsp.codelens.run, "Run codelens")
+        map("i", "<M-t>", vim.lsp.buf.signature_help, "Signature help")
+        map("n", "<leader>lh", function()
             vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled())
         end, "Toggle inlay hints")
 
-        vim.api.nvim_buf_create_user_command(args.buf, "Fmt", function(_)
+        map("n", "dn", function()
+            vim.diagnostic.jump({ count = 1, float = true })
+        end, "Next diagnostic")
+        map("n", "dN", function()
+            vim.diagnostic.jump({ count = -1, float = true })
+        end, "Prev diagnostic")
+        map("n", "<leader>q", vim.diagnostic.setloclist, "Diagnostics list")
+        map("n", "<leader>e", vim.diagnostic.open_float, "Diagnostic float")
+
+        vim.api.nvim_buf_create_user_command(buf, "Fmt", function()
             vim.lsp.buf.format()
         end, { desc = "Format current buffer with LSP" })
-        ---]]
     end,
 })

@@ -4,6 +4,8 @@ vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 vim.g.markdown_recommended_style = 0
 
+require("vim._core.ui2").enable({ enable = true }) -- `:h ui2` for more options
+
 set.nu = true
 set.relativenumber = true
 
@@ -14,7 +16,6 @@ set.shiftwidth = 4
 set.softtabstop = 4
 set.hlsearch = false
 set.expandtab = true
-set.incsearch = true
 
 set.showmode = false
 set.splitbelow = true
@@ -27,7 +28,6 @@ set.winborder = "rounded"
 set.smartcase = true
 set.ignorecase = true
 
-set.timeout = true
 set.updatetime = 300
 set.timeoutlen = 300
 
@@ -35,7 +35,6 @@ set.timeoutlen = 300
 set.completeopt = "menuone,noselect"
 
 set.wrap = false
-set.list = false
 set.smartindent = true
 set.termguicolors = true
 

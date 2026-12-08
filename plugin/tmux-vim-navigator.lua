@@ -1,23 +1,9 @@
-vim.pack.add({
-    "gh:alexghergh/nvim-tmux-navigation",
-})
+vim.pack.add({ "gh:alexghergh/nvim-tmux-navigation" })
 
-require("nvim-tmux-navigation").setup({
-    disable_when_zoomed = true,
-})
+local nav = require("nvim-tmux-navigation")
+nav.setup({ disable_when_zoomed = true })
 
-vim.keymap.set("n", "<C-h>", function()
-    require("nvim-tmux-navigation").NvimTmuxNavigateLeft()
-end)
-
-vim.keymap.set("n", "<C-j>", function()
-    require("nvim-tmux-navigation").NvimTmuxNavigateDown()
-end)
-
-vim.keymap.set("n", "<C-k>", function()
-    require("nvim-tmux-navigation").NvimTmuxNavigateUp()
-end)
-
-vim.keymap.set("n", "<C-l>", function()
-    require("nvim-tmux-navigation").NvimTmuxNavigateRight()
-end)
+vim.keymap.set("n", "<C-h>", nav.NvimTmuxNavigateLeft)
+vim.keymap.set("n", "<C-j>", nav.NvimTmuxNavigateDown)
+vim.keymap.set("n", "<C-k>", nav.NvimTmuxNavigateUp)
+vim.keymap.set("n", "<C-l>", nav.NvimTmuxNavigateRight)

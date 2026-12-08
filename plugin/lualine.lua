@@ -7,19 +7,10 @@ local icon = require("utils.icons")
 
 local lspStatus = {
     function()
-        local msg = "No LSP detected"
-        local buf_ft = vim.api.nvim_get_option_value("filetype", {})
-        local clients = vim.lsp.get_clients()
-        if next(clients) == nil then
-            return msg
-        end
-        for _, client in ipairs(clients) do
-            local filetypes = client.config.filetypes
-            if filetypes and vim.fn.index(filetypes, buf_ft) ~= -1 then
-                return client.name
-            end
-        end
-        return msg
+        local names = vim.tbl_map(function(c)
+            return c.name
+        end, vim.lsp.get_clients({ bufnr = 0 }))
+        return #names > 0 and table.concat(names, ", ") or "No LSP"
     end,
     icon = icon.ui.Gear,
     color = { fg = "#d3d3d3" },
@@ -64,7 +55,7 @@ require("lualine").setup({
         theme = require("utils.lualine-themes").transparent(),
         component_separators = { left = "", right = "" },
         section_separators = { left = "", right = "" },
-        disabled_filetypes = { "snacks_dashboard", "lazy", "mason" },
+        disabled_filetypes = { "snacks_dashboard", "mason" },
         always_divide_middle = true,
         globalstatus = true,
     },

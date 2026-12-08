@@ -47,6 +47,10 @@ local indent = {
     scope = { char = "┊" },
     indent = { char = "┊" },
     animate = { enabled = false },
+    -- only show indent guides in yaml
+    filter = function(buf)
+        return vim.bo[buf].buftype == "" and vim.startswith(vim.bo[buf].filetype, "yaml")
+    end,
 }
 
 local styles = {
@@ -136,14 +140,3 @@ vim.keymap.set("n", "<leader>fr", "<cmd>lua Snacks.picker.resume()<CR>", { desc 
 vim.keymap.set("n", "<leader>fb", "<cmd>lua Snacks.picker.buffers()<CR>", { desc = "List Opened Buffers" })
 vim.keymap.set("n", "<leader>fs", "<cmd>lua Snacks.picker.lsp_symbols() <CR>", { desc = "List lsp symbols" })
 vim.keymap.set("n", "<leader>ba", "<cmd>lua Snacks.bufdelete.other()<CR>", { desc = "Delete all other buffer" })
-
-vim.api.nvim_create_autocmd({ "BufEnter" }, {
-    pattern = "*",
-    callback = function()
-        if vim.bo.filetype == "yaml" or vim.bo.filetype == "yaml.helm-values" then
-            require("snacks").indent.enable()
-            return
-        end
-        require("snacks").indent.disable()
-    end,
-})
